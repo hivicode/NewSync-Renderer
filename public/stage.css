@@ -1,0 +1,263 @@
+/* Exact SF Pro Display CDN from NewSync */
+@import url("https://fonts.cdnfonts.com/css/sf-pro-display");
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: #0d0d10;
+  font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Exact Figma Frame 1:3 */
+.stage-frame {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #2b2b30 0%, #141418 100%);
+}
+
+/* Exact Figma 1:4 dynamicbg */
+.dynamicbg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.lyplus-blur-container {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 1920px !important;
+  height: 1080px !important;
+  z-index: 0 !important;
+  pointer-events: none;
+  opacity: 1 !important;
+  display: block !important;
+}
+
+.lyplus-blur-container canvas {
+  width: 1920px !important;
+  height: 1080px !important;
+  display: block;
+}
+
+/* Exact Figma 1:15 Song Info Group */
+.song-info-group {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Exact Figma 1:8 Cover Art */
+.cover-art-wrap {
+  position: absolute;
+  left: 245px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 488px;
+  height: 488px;
+  border-radius: 17px;
+  overflow: hidden;
+  background: rgba(217, 217, 217, 0.16);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+.cover-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.cover-art.loaded {
+  opacity: 1;
+}
+
+.cover-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: none;
+}
+
+.cover-video.active {
+  display: block;
+}
+
+/* Marquee containers aligned to 488px cover width */
+.marquee-box {
+  position: absolute;
+  left: 245px;
+  width: 488px;
+  overflow: hidden;
+}
+
+.marquee-box.is-overflowing {
+  -webkit-mask-image: linear-gradient(to right, black 0%, black 92%, transparent 100%);
+  mask-image: linear-gradient(to right, black 0%, black 92%, transparent 100%);
+}
+
+/* Exact Figma 1:9 Judul lagu */
+.song-title-box {
+  top: calc(50% + 268px);
+}
+
+.song-title {
+  display: inline-block;
+  font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-weight: 800;
+  font-variation-settings: "wdth" 100;
+  font-size: 21px;
+  line-height: normal;
+  color: #ffffff;
+  white-space: nowrap;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
+  will-change: transform;
+}
+
+/* Exact Figma 1:14 nama artist — nama album */
+.song-meta-box {
+  top: calc(50% + 306.5px);
+  transform: translateY(-50%);
+}
+
+.song-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-weight: 800;
+  font-variation-settings: "wdth" 100;
+  font-size: 21px;
+  line-height: normal;
+  color: rgba(255, 255, 255, 0.64);
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.song-meta span {
+  flex-shrink: 0;
+}
+
+/* Exact Figma 1:16 container liriknya (NewSync Fullscreen Mode) */
+.lyrics-slot {
+  position: absolute;
+  left: 960px;
+  top: 0;
+  width: 776px;
+  height: 1080px;
+  z-index: 2;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  --lyrics-scroll-padding-top: 412px;
+  scroll-padding-top: 412px;
+  scroll-padding-block-start: 412px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 12%,
+    black 88%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 12%,
+    black 88%,
+    transparent 100%
+  );
+}
+
+.lyrics-slot::-webkit-scrollbar {
+  display: none;
+}
+
+/* Adapt NewSync #lyrics-plus-container to match NewSync Fullscreen Mode */
+#lyrics-plus-container {
+  display: block !important;
+  visibility: visible !important;
+  position: relative !important;
+  width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  margin: 0 !important;
+  overflow: visible !important;
+  --lyplus-font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --lyplus-lyrics-pallete: #ffffff;
+}
+
+/* Exact NewSync Fullscreen Mode: hide past/previous lyrics smoothly */
+#lyrics-plus-container:not(.not-focused) .lyrics-line:not(.lyrics-gap).past-line,
+#lyrics-plus-container:not(.not-focused) .lyrics-line:not(.lyrics-gap).post-active-line,
+#lyrics-plus-container:not(.not-focused) .lyrics-line:not(.lyrics-gap)[class*="prev-"] {
+  opacity: 0 !important;
+  transition:
+    opacity 0.3s ease 0.3s,
+    transform 0.4s ease var(--lyrics-line-delay, 0ms),
+    filter 0.3s ease;
+}
+
+#lyrics-plus-container .lyrics-made-with-newsync {
+  display: flex !important;
+  align-items: center;
+  gap: 0.45em;
+  margin-top: 0.3em;
+  font-size: 0.36em !important;
+  opacity: 0.78;
+}
+
+#lyrics-plus-container .lyrics-made-with-newsync .credit-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
+#lyrics-plus-container .lyrics-made-with-newsync .credit-icon {
+  width: 1.15em;
+  height: 1.15em;
+  border-radius: 0.25em;
+  object-fit: contain;
+  display: block;
+}
+
+#lyrics-plus-container .lyrics-made-with-newsync .credit-avatar {
+  width: 1.2em;
+  height: 1.2em;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+#lyrics-plus-container .lyrics-made-with-newsync .credit-sep {
+  opacity: 0.5;
+}
+
+#lyrics-plus-container::-webkit-scrollbar {
+  display: none !important;
+}
+
+/* Hide extension-only floating buttons inside renderer */
+#lyrics-plus-buttons-wrapper,
+.lyrics-plus-reload-button,
+.lyrics-plus-translation-button {
+  display: none !important;
+}

@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Runtime / generated files
+uploads/
+output/
+
+# Local binaries
+bin/*.exe
+
+# Environment variables
+.env
+.env.*
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db

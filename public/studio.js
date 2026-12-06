@@ -1,0 +1,886 @@
+const state = {
+  mode: 'simple',
+  activeTab: 'source',
+  inspectorOpen: true,
+  title: 'Judul lagu',
+  artist: 'nama artist',
+  album: 'nama album',
+  coverUrl: '',
+  animatedArtUrl: '',
+  audioUrl: '',
+  audioFilename: '',
+  lyricsText: '',
+  lyricsFormat: 'auto',
+  kpoeData: null,
+  lyricOffsetMs: 0,
+  lyricFontSize: 56,
+  credits: [
+    { name: 'Bintang Fathir', imageUrl: 'https://github.com/hivicode.png?size=64' }
+  ],
+  bgStyle: 'ipad',
+  duration: 180,
+  currentTime: 0,
+  playing: false,
+  stageReady: false,
+  hasLoadedContent: false
+};
+
+const els = {
+  tabSimple: document.getElementById('tab-simple'),
+  tabManual: document.getElementById('tab-manual'),
+  panelSimple: document.getElementById('panel-simple'),
+  manualOnly: document.getElementById('manual-only-fields'),
+  btnToggleInspector: document.getElementById('btn-toggle-inspector'),
+  inspectorRail: document.getElementById('inspector-rail'),
+  drawerBackdrop: document.getElementById('drawer-backdrop'),
+  emptyCue: document.getElementById('empty-cue'),
+  itabSource: document.getElementById('itab-source'),
+  itabStyle: document.getElementById('itab-style'),
+  itabExport: document.getElementById('itab-export'),
+  paneSource: document.getElementById('pane-source'),
+  paneStyle: document.getElementById('pane-style'),
+  paneExport: document.getElementById('pane-export'),
+  ytUrl: document.getElementById('input-yt-url'),
+  btnFetchYt: document.getElementById('btn-fetch-yt'),
+  ytStatus: document.getElementById('yt-status'),
+  chkAnimatedArt: document.getElementById('chk-animated-art'),
+  title: document.getElementById('input-title'),
+  artist: document.getElementById('input-artist'),
+  album: document.getElementById('input-album'),
+  lyricSource: document.getElementById('select-lyric-source'),
+  btnFetchLyrics: document.getElementById('btn-fetch-lyrics'),
+  lyricStatus: document.getElementById('lyric-status'),
+  lyricFileStatus: document.getElementById('lyric-file-status'),
+  offsetDisplay: document.getElementById('offset-display'),
+  offsetInput: document.getElementById('input-offset'),
+  btnOffsetMinus: document.getElementById('btn-offset-minus'),
+  btnOffsetPlus: document.getElementById('btn-offset-plus'),
+  btnOffsetReset: document.getElementById('btn-offset-reset'),
+  fontSizeDisplay: document.getElementById('fontsize-display'),
+  fontSizeInput: document.getElementById('input-fontsize'),
+  btnFontMinus: document.getElementById('btn-font-minus'),
+  btnFontPlus: document.getElementById('btn-font-plus'),
+  btnFontReset: document.getElementById('btn-font-reset'),
+  btnAddCredit: document.getElementById('btn-add-credit'),
+  creditsList: document.getElementById('credits-list'),
+  coverInput: document.getElementById('input-cover'),
+  coverStatus: document.getElementById('cover-status'),
+  audioInput: document.getElementById('input-audio'),
+  audioStatus: document.getElementById('audio-status'),
+  localLyricSelect: document.getElementById('select-local-lyric'),
+  lyricInput: document.getElementById('input-lyric'),
+  fps: document.getElementById('select-fps'),
+  start: document.getElementById('input-start'),
+  duration: document.getElementById('input-duration'),
+  crf: document.getElementById('select-crf'),
+  btnPreset5s: document.getElementById('btn-preset-5s'),
+  btnPreset15s: document.getElementById('btn-preset-15s'),
+  btnPresetFull: document.getElementById('btn-preset-full'),
+  summaryFrames: document.getElementById('summary-frames'),
+  btnRender: document.getElementById('btn-render'),
+  btnCancelRender: document.getElementById('btn-cancel-render'),
+  progressWrap: document.getElementById('render-progress-wrap'),
+  progressFill: document.getElementById('render-progress-fill'),
+  statusText: document.getElementById('render-status-text'),
+  btnDownload: document.getElementById('btn-download'),
+  gpuReadout: document.getElementById('gpu-readout'),
+  viewport: document.getElementById('stage-viewport'),
+  scaler: document.getElementById('stage-scaler'),
+  iframe: document.getElementById('stage-iframe'),
+  btnRewind: document.getElementById('btn-rewind'),
+  btnSkipBack: document.getElementById('btn-skip-back'),
+  btnSkipFwd: document.getElementById('btn-skip-fwd'),
+  btnPlay: document.getElementById('btn-play'),
+  iconPlay: document.getElementById('icon-play'),
+  iconPause: document.getElementById('icon-pause'),
+  scrubber: document.getElementById('timeline-scrubber'),
+  timeCurrent: document.getElementById('time-current'),
+  timeTotal: document.getElementById('time-total'),
+  audio: document.getElementById('audio-player')
+};
+
+function setStatus(el, text, variant = '') {
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove('is-loading', 'is-success', 'is-error');
+  if (variant) el.classList.add(`is-${variant}`);
+}
+
+function markContentLoaded() {
+  if (!state.hasLoadedContent) {
+    state.hasLoadedContent = true;
+    els.emptyCue?.classList.add('hidden');
+    requestAnimationFrame(fitStageToViewport);
+  }
+}
+
+function formatTime(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+function fitStageToViewport() {
+  const rect = els.viewport.getBoundingClientRect();
+  const pad = window.innerWidth <= 960 ? 20 : 40;
+  const availW = Math.max(120, rect.width - pad);
+  const availH = Math.max(80, rect.height - pad);
+  const scale = Math.min(availW / 1920, availH / 1080);
+  els.scaler.style.transform = `scale(${scale})`;
+}
+
+window.addEventListener('resize', () => {
+  fitStageToViewport();
+  syncBackdrop();
+});
+fitStageToViewport();
+
+// Inspector collapse / mobile drawer (R-03, R-26, R-32)
+function isMobileViewport() {
+  return window.innerWidth <= 960;
+}
+
+function syncBackdrop() {
+  const showBackdrop = isMobileViewport() && state.inspectorOpen;
+  els.drawerBackdrop.classList.toggle('hidden', !showBackdrop);
+}
+
+function setInspectorOpen(open, returnFocus = false) {
+  state.inspectorOpen = !!open;
+  els.inspectorRail.classList.toggle('collapsed', !state.inspectorOpen);
+  els.btnToggleInspector.setAttribute('aria-expanded', String(state.inspectorOpen));
+  syncBackdrop();
+  if (!state.inspectorOpen && returnFocus) {
+    els.btnToggleInspector.focus();
+  }
+  setTimeout(fitStageToViewport, 230);
+}
+
+// Start collapsed on narrow mobile viewports so preview is immediately visible
+if (isMobileViewport()) {
+  setInspectorOpen(false);
+}
+
+els.btnToggleInspector.addEventListener('click', () => setInspectorOpen(!state.inspectorOpen));
+els.drawerBackdrop.addEventListener('click', () => setInspectorOpen(false, true));
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && isMobileViewport() && state.inspectorOpen) {
+    setInspectorOpen(false, true);
+  }
+  if (e.code === 'Space' && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement?.tagName || '')) {
+    e.preventDefault();
+    setPlaying(!state.playing);
+  }
+});
+
+// Inspector category tabs
+const tabMap = [
+  { key: 'source', btn: els.itabSource, pane: els.paneSource },
+  { key: 'style', btn: els.itabStyle, pane: els.paneStyle },
+  { key: 'export', btn: els.itabExport, pane: els.paneExport }
+];
+
+function setInspectorTab(key) {
+  state.activeTab = key;
+  for (const item of tabMap) {
+    const active = item.key === key;
+    item.btn.classList.toggle('active', active);
+    item.btn.setAttribute('aria-selected', String(active));
+    item.pane.classList.toggle('hidden', !active);
+  }
+}
+
+for (const item of tabMap) {
+  item.btn.addEventListener('click', () => setInspectorTab(item.key));
+}
+
+// Load active GPU readout
+fetch('/api/system')
+  .then((r) => r.json())
+  .then((d) => {
+    if (els.gpuReadout) {
+      els.gpuReadout.textContent = d.gpuName || d.encoderLabel || 'Hardware GPU';
+    }
+  })
+  .catch(() => {
+    if (els.gpuReadout) els.gpuReadout.textContent = 'GPU lokal';
+  });
+
+// Workflow mode switcher
+function setMode(mode) {
+  state.mode = mode;
+  const isSimple = mode === 'simple';
+  els.tabSimple.classList.toggle('active', isSimple);
+  els.tabSimple.setAttribute('aria-pressed', String(isSimple));
+  els.tabManual.classList.toggle('active', !isSimple);
+  els.tabManual.setAttribute('aria-pressed', String(!isSimple));
+  els.panelSimple.classList.toggle('hidden', !isSimple);
+  els.manualOnly.classList.toggle('hidden', isSimple);
+  setInspectorTab('source');
+}
+
+els.tabSimple.addEventListener('click', () => setMode('simple'));
+els.tabManual.addEventListener('click', () => setMode('manual'));
+setMode('simple');
+
+function updateFrameSummary() {
+  const fpsVal = Number(els.fps.value) || 60;
+  const durVal = Math.max(1, Number(els.duration.value) || 15);
+  const frames = Math.ceil(fpsVal * durVal);
+  if (els.summaryFrames) {
+    els.summaryFrames.textContent = `${frames.toLocaleString('id-ID')} frame`;
+  }
+}
+
+els.fps.addEventListener('change', updateFrameSummary);
+els.duration.addEventListener('input', updateFrameSummary);
+updateFrameSummary();
+
+els.btnPreset5s.addEventListener('click', () => {
+  els.duration.value = 5;
+  updateFrameSummary();
+});
+els.btnPreset15s.addEventListener('click', () => {
+  els.duration.value = 15;
+  updateFrameSummary();
+});
+els.btnPresetFull.addEventListener('click', () => {
+  els.start.value = 0;
+  els.duration.value = Math.max(1, Math.ceil(state.duration));
+  updateFrameSummary();
+});
+
+function syncConfigToStage() {
+  if (!state.stageReady) return;
+  els.iframe.contentWindow.postMessage({
+    type: 'STUDIO_CONFIG',
+    payload: {
+      title: state.title || 'Judul lagu',
+      artist: state.artist || 'nama artist',
+      album: state.album || 'nama album',
+      coverUrl: state.coverUrl,
+      animatedArtUrl: state.animatedArtUrl,
+      lyricsText: state.lyricsText,
+      lyricsFormat: state.lyricsFormat,
+      kpoeData: state.kpoeData,
+      lyricOffsetMs: state.lyricOffsetMs,
+      lyricFontSize: state.lyricFontSize,
+      credits: state.credits,
+      bgStyle: state.bgStyle
+    }
+  }, '*');
+}
+
+function syncTimeToStage(sec) {
+  const clamped = Math.max(0, Math.min(state.duration, Number(sec) || 0));
+  state.currentTime = clamped;
+  els.scrubber.value = clamped;
+  els.timeCurrent.textContent = formatTime(clamped);
+  if (state.stageReady) {
+    els.iframe.contentWindow.postMessage({ type: 'STUDIO_TIME', time: clamped }, '*');
+  }
+}
+
+function updateOffset(ms) {
+  state.lyricOffsetMs = Math.max(-2000, Math.min(2000, Number(ms) || 0));
+  els.offsetInput.value = state.lyricOffsetMs;
+  els.offsetDisplay.textContent = `${state.lyricOffsetMs > 0 ? '+' : ''}${state.lyricOffsetMs} ms`;
+  if (state.stageReady) {
+    els.iframe.contentWindow.postMessage({ type: 'STUDIO_OFFSET', offsetMs: state.lyricOffsetMs }, '*');
+  }
+}
+
+els.offsetInput.addEventListener('input', () => updateOffset(els.offsetInput.value));
+els.btnOffsetMinus.addEventListener('click', () => updateOffset(state.lyricOffsetMs - 100));
+els.btnOffsetPlus.addEventListener('click', () => updateOffset(state.lyricOffsetMs + 100));
+els.btnOffsetReset.addEventListener('click', () => updateOffset(0));
+
+function updateFontSize(px) {
+  state.lyricFontSize = Math.max(24, Math.min(84, Number(px) || 56));
+  els.fontSizeInput.value = state.lyricFontSize;
+  els.fontSizeDisplay.textContent = `${state.lyricFontSize} px`;
+  if (state.stageReady) {
+    els.iframe.contentWindow.postMessage({ type: 'STUDIO_FONTSIZE', fontSize: state.lyricFontSize }, '*');
+  }
+}
+
+els.fontSizeInput.addEventListener('input', () => updateFontSize(els.fontSizeInput.value));
+els.btnFontMinus.addEventListener('click', () => updateFontSize(state.lyricFontSize - 2));
+els.btnFontPlus.addEventListener('click', () => updateFontSize(state.lyricFontSize + 2));
+els.btnFontReset.addEventListener('click', () => updateFontSize(56));
+
+// Custom Credits UI
+function renderCreditsList() {
+  els.creditsList.innerHTML = '';
+  if (state.credits.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'status-note';
+    empty.textContent = 'Belum ada credit tambahan. Klik "+ Tambah" untuk menambahkan.';
+    els.creditsList.appendChild(empty);
+    return;
+  }
+
+  state.credits.forEach((credit, idx) => {
+    const row = document.createElement('div');
+    row.className = 'credit-row';
+
+    const top = document.createElement('div');
+    top.className = 'credit-row-top';
+
+    if (credit.imageUrl) {
+      const thumb = document.createElement('img');
+      thumb.className = 'credit-thumb';
+      thumb.width = 32;
+      thumb.height = 32;
+      thumb.alt = credit.name ? `Avatar ${credit.name}` : 'Avatar credit';
+      thumb.src = /^https?:\/\//i.test(credit.imageUrl)
+        ? `/api/proxy-image?url=${encodeURIComponent(credit.imageUrl)}`
+        : credit.imageUrl;
+      top.appendChild(thumb);
+    } else {
+      const placeholder = document.createElement('span');
+      placeholder.className = 'credit-thumb-empty';
+      placeholder.setAttribute('aria-hidden', 'true');
+      placeholder.textContent = (credit.name || '?').trim().charAt(0).toUpperCase() || '?';
+      top.appendChild(placeholder);
+    }
+
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.setAttribute('aria-label', `Nama credit ${idx + 1}`);
+    nameInput.placeholder = 'Nama credit';
+    nameInput.value = credit.name || '';
+    nameInput.addEventListener('input', () => {
+      state.credits[idx].name = nameInput.value;
+      syncConfigToStage();
+    });
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'btn-remove';
+    removeBtn.setAttribute('aria-label', `Hapus credit ${credit.name || idx + 1}`);
+    removeBtn.textContent = '×';
+    removeBtn.addEventListener('click', () => {
+      state.credits.splice(idx, 1);
+      renderCreditsList();
+      syncConfigToStage();
+    });
+
+    top.append(nameInput, removeBtn);
+
+    const bottom = document.createElement('div');
+    bottom.className = 'credit-row-bottom';
+
+    const imgInput = document.createElement('input');
+    imgInput.type = 'text';
+    imgInput.setAttribute('aria-label', `Link gambar credit ${idx + 1}`);
+    imgInput.placeholder = 'Link gambar (opsional)';
+    imgInput.value = credit.imageUrl || '';
+    imgInput.addEventListener('change', () => {
+      state.credits[idx].imageUrl = imgInput.value.trim();
+      renderCreditsList();
+      syncConfigToStage();
+    });
+
+    const uploadLabel = document.createElement('label');
+    uploadLabel.className = 'btn-file';
+    const labelSpan = document.createElement('span');
+    labelSpan.textContent = 'Unggah';
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.setAttribute('aria-label', `Unggah gambar credit ${idx + 1}`);
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      labelSpan.textContent = 'Memuat...';
+      try {
+        const data = await uploadFile(file);
+        state.credits[idx].imageUrl = data.url;
+        renderCreditsList();
+        syncConfigToStage();
+      } catch (_) {
+        labelSpan.textContent = 'Gagal';
+        setTimeout(() => { labelSpan.textContent = 'Unggah'; }, 1500);
+      }
+    });
+    uploadLabel.append(labelSpan, fileInput);
+
+    bottom.append(imgInput, uploadLabel);
+    row.append(top, bottom);
+    els.creditsList.appendChild(row);
+  });
+}
+
+els.btnAddCredit.addEventListener('click', () => {
+  state.credits.push({ name: '', imageUrl: '' });
+  renderCreditsList();
+});
+renderCreditsList();
+
+window.addEventListener('message', (event) => {
+  const msg = event.data;
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'STAGE_READY') {
+    state.stageReady = true;
+    syncConfigToStage();
+    syncTimeToStage(state.currentTime);
+  } else if (msg.type === 'STAGE_SEEK') {
+    if (state.audioUrl) els.audio.currentTime = msg.time;
+    syncTimeToStage(msg.time);
+  }
+});
+
+// Metadata inputs
+els.title.addEventListener('input', () => {
+  state.title = els.title.value;
+  markContentLoaded();
+  syncConfigToStage();
+});
+els.artist.addEventListener('input', () => {
+  state.artist = els.artist.value;
+  syncConfigToStage();
+});
+els.album.addEventListener('input', () => {
+  state.album = els.album.value;
+  syncConfigToStage();
+});
+
+// Fetch Lyrics from NewSync providers
+async function fetchLyricsFromSource() {
+  if (!state.title || state.title === 'Judul lagu') {
+    setStatus(els.lyricStatus, 'Isi Judul Lagu dan Artist terlebih dahulu sebelum mencari lirik.', 'error');
+    return;
+  }
+  els.btnFetchLyrics.disabled = true;
+  setStatus(els.lyricStatus, `Mencari lirik di ${els.lyricSource.value}...`, 'loading');
+  try {
+    const resp = await fetch('/api/lyrics/fetch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: state.title,
+        artist: state.artist,
+        album: state.album,
+        duration: state.duration,
+        source: els.lyricSource.value
+      })
+    });
+    const data = await resp.json();
+    if (data.found) {
+      if (data.format === 'kpoe') {
+        state.kpoeData = data.kpoeData;
+        state.lyricsText = '';
+        state.lyricsFormat = 'kpoe';
+      } else {
+        state.kpoeData = null;
+        state.lyricsText = data.lyricsText;
+        state.lyricsFormat = data.format || 'lrc';
+      }
+      setStatus(els.lyricStatus, `Lirik dimuat dari: ${data.provider}`, 'success');
+      markContentLoaded();
+      syncConfigToStage();
+    } else {
+      setStatus(els.lyricStatus, data.error || 'Lirik tidak ditemukan. Coba pilih provider lain.', 'error');
+    }
+  } catch (err) {
+    setStatus(els.lyricStatus, `Gagal menghubungi server lirik: ${err.message}`, 'error');
+  } finally {
+    els.btnFetchLyrics.disabled = false;
+  }
+}
+els.btnFetchLyrics.addEventListener('click', fetchLyricsFromSource);
+
+// Mode Simple: Fetch YouTube Music Info + Artwork + Animated Art + Lyrics + Audio
+async function fetchFromYouTubeMusic() {
+  const url = els.ytUrl.value.trim();
+  if (!url) {
+    setStatus(els.ytStatus, 'Tempel tautan YouTube Music terlebih dahulu.', 'error');
+    els.ytUrl.focus();
+    return;
+  }
+  els.btnFetchYt.disabled = true;
+  setStatus(els.ytStatus, 'Mengambil metadata dan artwork dari YouTube Music...', 'loading');
+  try {
+    const resp = await fetch('/api/ytmusic/info', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || 'Gagal mengambil metadata lagu.');
+
+    state.title = data.title;
+    state.artist = data.artist;
+    state.album = data.album;
+    state.coverUrl = data.proxiedArtworkUrl;
+    state.animatedArtUrl = '';
+
+    els.title.value = data.title;
+    els.artist.value = data.artist;
+    els.album.value = data.album;
+    if (data.duration > 0) {
+      state.duration = data.duration;
+      els.scrubber.max = data.duration;
+      els.timeTotal.textContent = formatTime(data.duration);
+      els.duration.value = Math.ceil(data.duration);
+      updateFrameSummary();
+    }
+
+    setStatus(els.ytStatus, `Berhasil dimuat: ${data.title}, ${data.artist}`, 'success');
+    markContentLoaded();
+    syncConfigToStage();
+
+    if (els.chkAnimatedArt.checked) {
+      fetch('/api/artwork/animated', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: state.title,
+          artist: state.artist,
+          album: state.album,
+          duration: state.duration
+        })
+      })
+        .then((r) => r.json())
+        .then((art) => {
+          if (art.found && art.videoUrl) {
+            state.animatedArtUrl = art.videoUrl;
+            setStatus(els.ytStatus, `Berhasil dimuat: ${data.title} (Animated Artwork aktif)`, 'success');
+            syncConfigToStage();
+          }
+        })
+        .catch(() => {});
+    }
+
+    await fetchLyricsFromSource();
+
+    setStatus(els.audioStatus, 'Mengunduh audio dari YouTube Music...', 'loading');
+    fetch('/api/ytmusic/audio', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    })
+      .then((r) => r.json())
+      .then((audioData) => {
+        if (audioData.filename && audioData.url) {
+          state.audioUrl = audioData.url;
+          state.audioFilename = audioData.filename;
+          els.audio.src = audioData.url;
+          els.audio.load();
+          setStatus(
+            els.audioStatus,
+            audioData.cached ? 'Audio YouTube Music siap (dari cache).' : `Audio YouTube Music siap (${audioData.filename}).`,
+            'success'
+          );
+          if (state.playing) {
+            els.audio.currentTime = state.currentTime;
+            els.audio.play().catch(() => {});
+          }
+        } else {
+          setStatus(els.audioStatus, `Audio gagal diunduh: ${audioData.error || 'coba unggah file audio manual.'}`, 'error');
+        }
+      })
+      .catch((err) => {
+        setStatus(els.audioStatus, `Audio gagal diunduh: ${err.message}`, 'error');
+      });
+  } catch (err) {
+    setStatus(els.ytStatus, `Gagal memuat tautan: ${err.message}`, 'error');
+  } finally {
+    els.btnFetchYt.disabled = false;
+  }
+}
+
+els.btnFetchYt.addEventListener('click', fetchFromYouTubeMusic);
+els.ytUrl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    fetchFromYouTubeMusic();
+  }
+});
+
+async function uploadFile(file) {
+  const fd = new FormData();
+  fd.append('file', file);
+  const res = await fetch('/api/upload', { method: 'POST', body: fd });
+  if (!res.ok) throw new Error('Gagal mengunggah file.');
+  return res.json();
+}
+
+// Cover upload
+els.coverInput.addEventListener('change', async () => {
+  const file = els.coverInput.files?.[0];
+  if (!file) return;
+  setStatus(els.coverStatus, 'Mengunggah gambar cover...', 'loading');
+  try {
+    const data = await uploadFile(file);
+    state.coverUrl = data.url;
+    state.animatedArtUrl = '';
+    setStatus(els.coverStatus, `Terpasang: ${file.name}`, 'success');
+    markContentLoaded();
+    syncConfigToStage();
+  } catch (_) {
+    setStatus(els.coverStatus, 'Gagal mengunggah gambar cover.', 'error');
+  }
+});
+
+// Audio upload
+els.audioInput.addEventListener('change', async () => {
+  const file = els.audioInput.files?.[0];
+  if (!file) return;
+  setStatus(els.audioStatus, 'Mengunggah file audio...', 'loading');
+  try {
+    const data = await uploadFile(file);
+    state.audioUrl = data.url;
+    state.audioFilename = data.filename;
+    els.audio.src = data.url;
+    els.audio.load();
+    setStatus(els.audioStatus, `Terpasang: ${file.name}`, 'success');
+    markContentLoaded();
+  } catch (_) {
+    setStatus(els.audioStatus, 'Gagal mengunggah audio.', 'error');
+  }
+});
+
+els.audio.addEventListener('loadedmetadata', () => {
+  if (Number.isFinite(els.audio.duration) && els.audio.duration > 0) {
+    state.duration = els.audio.duration;
+    els.scrubber.max = state.duration;
+    els.timeTotal.textContent = formatTime(state.duration);
+    els.duration.value = Math.ceil(state.duration);
+    updateFrameSummary();
+  }
+});
+
+// Local lyrics list
+async function loadLocalLyricsList() {
+  try {
+    const res = await fetch('/api/local-lyrics');
+    const files = await res.json();
+    for (const f of files) {
+      const opt = document.createElement('option');
+      opt.value = f;
+      opt.textContent = f;
+      els.localLyricSelect.appendChild(opt);
+    }
+  } catch (_) {}
+}
+loadLocalLyricsList();
+
+els.localLyricSelect.addEventListener('change', async () => {
+  const filename = els.localLyricSelect.value;
+  if (!filename) return;
+  setStatus(els.lyricStatus, `Memuat ${filename}...`, 'loading');
+  try {
+    const res = await fetch(`/api/local-lyrics/${encodeURIComponent(filename)}`);
+    const data = await res.json();
+    state.kpoeData = null;
+    state.lyricsText = data.content;
+    state.lyricsFormat = filename.toLowerCase().endsWith('.ttml') ? 'ttml' : 'lrc';
+    setStatus(els.lyricStatus, `Lirik lokal dimuat: ${filename}`, 'success');
+    markContentLoaded();
+    syncConfigToStage();
+  } catch (_) {
+    setStatus(els.lyricStatus, 'Gagal memuat file lirik lokal.', 'error');
+  }
+});
+
+// Lyric file upload
+els.lyricInput.addEventListener('change', async () => {
+  const file = els.lyricInput.files?.[0];
+  if (!file) return;
+  const text = await file.text();
+  state.kpoeData = null;
+  state.lyricsText = text;
+  state.lyricsFormat = file.name.toLowerCase().endsWith('.ttml') ? 'ttml' : 'auto';
+  setStatus(els.lyricStatus, `File lirik dimuat: ${file.name}`, 'success');
+  if (els.lyricFileStatus) setStatus(els.lyricFileStatus, file.name, 'success');
+  els.localLyricSelect.value = '';
+  markContentLoaded();
+  syncConfigToStage();
+});
+
+// Playback loop
+let lastTick = null;
+function playbackLoop(now) {
+  if (state.playing) {
+    if (state.audioUrl && !els.audio.paused) {
+      syncTimeToStage(els.audio.currentTime);
+    } else if (lastTick !== null) {
+      const dt = (now - lastTick) / 1000;
+      const next = state.currentTime + dt;
+      if (next >= state.duration) {
+        setPlaying(false);
+        syncTimeToStage(0);
+      } else {
+        syncTimeToStage(next);
+      }
+    }
+    lastTick = now;
+    requestAnimationFrame(playbackLoop);
+  } else {
+    lastTick = null;
+  }
+}
+
+function setPlaying(play) {
+  state.playing = play;
+  els.iconPlay.classList.toggle('hidden', play);
+  els.iconPause.classList.toggle('hidden', !play);
+  els.btnPlay.setAttribute('aria-label', play ? 'Jeda preview' : 'Putar preview');
+  if (state.stageReady) {
+    els.iframe.contentWindow.postMessage({ type: 'STUDIO_PLAYSTATE', playing: play }, '*');
+  }
+  if (play) {
+    if (state.audioUrl) {
+      els.audio.currentTime = state.currentTime;
+      els.audio.play().catch(() => {});
+    }
+    lastTick = performance.now();
+    requestAnimationFrame(playbackLoop);
+  } else if (state.audioUrl) {
+    els.audio.pause();
+  }
+}
+
+els.btnPlay.addEventListener('click', () => setPlaying(!state.playing));
+els.btnRewind.addEventListener('click', () => {
+  if (state.audioUrl) els.audio.currentTime = 0;
+  syncTimeToStage(0);
+});
+els.btnSkipBack.addEventListener('click', () => {
+  const next = Math.max(0, state.currentTime - 5);
+  if (state.audioUrl) els.audio.currentTime = next;
+  syncTimeToStage(next);
+});
+els.btnSkipFwd.addEventListener('click', () => {
+  const next = Math.min(state.duration, state.currentTime + 5);
+  if (state.audioUrl) els.audio.currentTime = next;
+  syncTimeToStage(next);
+});
+
+els.scrubber.addEventListener('input', () => {
+  const sec = Number(els.scrubber.value) || 0;
+  if (state.audioUrl) els.audio.currentTime = sec;
+  syncTimeToStage(sec);
+});
+
+// Render MP4 with ETA and Cancel support
+let activeRenderJobId = null;
+
+function formatEta(sec) {
+  if (sec === null || sec === undefined || !Number.isFinite(sec)) return '';
+  const s = Math.max(0, Math.round(sec));
+  if (s < 60) return `Sisa ~${s}d`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `Sisa ~${m}m ${r}d`;
+}
+
+els.btnCancelRender.addEventListener('click', async () => {
+  if (!activeRenderJobId) return;
+  els.btnCancelRender.disabled = true;
+  els.statusText.textContent = 'Membatalkan render...';
+  try {
+    await fetch(`/api/render/${activeRenderJobId}/cancel`, { method: 'POST' });
+  } catch (_) {}
+});
+
+els.btnRender.addEventListener('click', async () => {
+  setPlaying(false);
+  els.btnRender.disabled = true;
+  els.btnCancelRender.disabled = false;
+  els.btnCancelRender.classList.remove('hidden');
+  els.btnDownload.classList.add('hidden');
+  els.progressWrap.classList.remove('hidden');
+  els.progressFill.style.width = '0%';
+  els.statusText.classList.remove('is-error');
+  els.statusText.textContent = 'Memulai proses render...';
+
+  try {
+    const res = await fetch('/api/render', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: state.title || 'lyric-video',
+        artist: state.artist || '',
+        album: state.album || '',
+        coverUrl: state.coverUrl,
+        animatedArtUrl: state.animatedArtUrl,
+        audioFilename: state.audioFilename,
+        lyricsText: state.lyricsText,
+        lyricsFormat: state.lyricsFormat,
+        kpoeData: state.kpoeData,
+        lyricOffsetMs: state.lyricOffsetMs,
+        lyricFontSize: state.lyricFontSize,
+        credits: state.credits,
+        bgStyle: state.bgStyle,
+        fps: Number(els.fps.value) || 60,
+        startTime: Number(els.start.value) || 0,
+        duration: Number(els.duration.value) || 15,
+        crf: Number(els.crf.value) || 16
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Gagal memulai render.');
+
+    const jobId = data.jobId;
+    activeRenderJobId = jobId;
+    const poll = setInterval(async () => {
+      try {
+        const jr = await fetch(`/api/render/${jobId}`);
+        const job = await jr.json();
+        els.progressFill.style.width = `${job.progress || 0}%`;
+
+        if (job.status === 'rendering') {
+          const eta = formatEta(job.etaSeconds);
+          els.statusText.textContent = eta
+            ? `Frame ${job.currentFrame}/${job.totalFrames} (${job.progress}%) | ${eta}`
+            : `Frame ${job.currentFrame}/${job.totalFrames} (${job.progress}%)`;
+        } else if (job.status === 'finalizing') {
+          els.statusText.textContent = 'Menyelesaikan encoding MP4...';
+        } else if (job.status === 'cancelled') {
+          clearInterval(poll);
+          activeRenderJobId = null;
+          els.btnCancelRender.classList.add('hidden');
+          els.statusText.textContent = 'Render dibatalkan.';
+          els.btnRender.disabled = false;
+        } else if (job.status === 'done') {
+          clearInterval(poll);
+          activeRenderJobId = null;
+          els.btnCancelRender.classList.add('hidden');
+          const elapsed = ((job.finishedAt - job.startedAt) / 1000).toFixed(1);
+          els.statusText.textContent = `Selesai dalam ${elapsed}d (${job.outputFilename})`;
+          els.btnDownload.href = job.outputUrl;
+          els.btnDownload.setAttribute('download', job.outputFilename);
+          els.btnDownload.classList.remove('hidden');
+          els.btnRender.disabled = false;
+        } else if (job.status === 'error') {
+          clearInterval(poll);
+          activeRenderJobId = null;
+          els.btnCancelRender.classList.add('hidden');
+          els.statusText.classList.add('is-error');
+          els.statusText.textContent = `Render gagal: ${job.error}`;
+          els.btnRender.disabled = false;
+        } else {
+          els.statusText.textContent = `Menyiapkan (${job.status})...`;
+        }
+      } catch (err) {
+        clearInterval(poll);
+        activeRenderJobId = null;
+        els.btnCancelRender.classList.add('hidden');
+        els.statusText.classList.add('is-error');
+        els.statusText.textContent = `Koneksi terputus: ${err.message}`;
+        els.btnRender.disabled = false;
+      }
+    }, 500);
+  } catch (err) {
+    activeRenderJobId = null;
+    els.btnCancelRender.classList.add('hidden');
+    els.statusText.classList.add('is-error');
+    els.statusText.textContent = `Gagal memulai: ${err.message}`;
+    els.btnRender.disabled = false;
+  }
+});

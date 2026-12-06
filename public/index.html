@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NewSync Studio</title>
+  <link rel="icon" type="image/png" href="/newsync-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/studio.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Studio Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <img class="brand-logo" src="/newsync-icon.png" alt="Logo NewSync" width="26" height="26" fetchpriority="high" />
+        <div class="brand-text">
+          <h1>NewSync Studio</h1>
+        </div>
+      </div>
+
+      <!-- Workflow Mode Switcher -->
+      <nav class="mode-switch" aria-label="Mode input proyek">
+        <button id="tab-simple" type="button" class="mode-btn active" aria-pressed="true">Link YouTube Music</button>
+        <button id="tab-manual" type="button" class="mode-btn" aria-pressed="false">Input Manual</button>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="gpu-pill" aria-live="polite">
+          <span class="gpu-dot" aria-hidden="true"></span>
+          <span id="gpu-readout" class="gpu-name">Mendeteksi GPU...</span>
+        </div>
+        <button id="btn-toggle-inspector" type="button" class="btn-icon-text" aria-expanded="true" aria-controls="inspector-rail">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.4" />
+            <line x1="10" y1="2.5" x2="10" y2="13.5" stroke="currentColor" stroke-width="1.4" />
+          </svg>
+          <span>Panel</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <!-- Primary Focal Point: Cinema Preview + Transport -->
+      <main class="stage-column">
+        <div id="empty-cue" class="empty-cue" role="status">
+          <span>Belum ada proyek dimuat. Tempel link YouTube Music atau unggah file di panel kanan untuk melihat preview.</span>
+        </div>
+
+        <div id="stage-viewport" class="stage-viewport">
+          <div id="stage-scaler" class="stage-scaler">
+            <iframe id="stage-iframe" src="/stage.html" title="Preview video lirik NewSync" width="1920" height="1080"></iframe>
+          </div>
+        </div>
+
+        <!-- Bottom Studio Transport Dock -->
+        <footer class="transport-dock">
+          <div class="transport-buttons">
+            <button id="btn-rewind" type="button" class="transport-btn" aria-label="Kembali ke awal" title="Kembali ke 00:00">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect x="2.5" y="3" width="1.8" height="10" rx="0.9" fill="currentColor" />
+                <path d="M12.5 3.6L6.2 8L12.5 12.4V3.6Z" fill="currentColor" />
+              </svg>
+            </button>
+            <button id="btn-skip-back" type="button" class="transport-btn transport-step" aria-label="Mundur 5 detik" title="Mundur 5 detik">-5d</button>
+            <button id="btn-play" type="button" class="btn-play" aria-label="Putar preview" title="Putar atau jeda (Spasi)">
+              <svg id="icon-play" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4.2 2.8L13.2 8L4.2 13.2V2.8Z" fill="currentColor" />
+              </svg>
+              <svg id="icon-pause" class="hidden" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect x="3.5" y="2.8" width="3.2" height="10.4" rx="1" fill="currentColor" />
+                <rect x="9.3" y="2.8" width="3.2" height="10.4" rx="1" fill="currentColor" />
+              </svg>
+            </button>
+            <button id="btn-skip-fwd" type="button" class="transport-btn transport-step" aria-label="Maju 5 detik" title="Maju 5 detik">+5d</button>
+          </div>
+
+          <div class="timeline-group">
+            <span id="time-current" class="timecode">00:00</span>
+            <input id="timeline-scrubber" class="scrubber" type="range" min="0" max="180" step="0.05" value="0" aria-label="Posisi waktu lagu" />
+            <span id="time-total" class="timecode">03:00</span>
+          </div>
+        </footer>
+      </main>
+
+      <!-- Mobile Backdrop -->
+      <div id="drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+
+      <!-- Right Precision Inspector Rail -->
+      <aside id="inspector-rail" class="inspector-rail" aria-label="Pengaturan studio">
+        <div class="inspector-tabs" role="tablist" aria-label="Kategori pengaturan">
+          <button id="itab-source" type="button" class="itab active" role="tab" aria-selected="true" aria-controls="pane-source">Sumber</button>
+          <button id="itab-style" type="button" class="itab" role="tab" aria-selected="false" aria-controls="pane-style">Tampilan</button>
+          <button id="itab-export" type="button" class="itab" role="tab" aria-selected="false" aria-controls="pane-export">Ekspor</button>
+        </div>
+
+        <div class="inspector-body">
+          <!-- TAB 1: SUMBER -->
+          <div id="pane-source" class="tab-pane" role="tabpanel" aria-labelledby="itab-source">
+            <!-- Mode Simple: YouTube Music Import -->
+            <section id="panel-simple" class="group group-highlight">
+              <div class="group-head">
+                <h2>Tautan YouTube Music</h2>
+              </div>
+              <div class="inline-action">
+                <label class="sr-only" for="input-yt-url">Link YouTube Music</label>
+                <input id="input-yt-url" type="text" placeholder="https://music.youtube.com/watch?v=..." autocomplete="off" />
+                <button id="btn-fetch-yt" type="button" class="btn-action">Ambil</button>
+              </div>
+              <p id="yt-status" class="status-note" role="status">Tempel tautan untuk mengisi metadata, artwork, lirik, dan audio otomatis.</p>
+              <label class="toggle-line" for="chk-animated-art">
+                <input id="chk-animated-art" type="checkbox" checked />
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span>Gunakan Animated Artwork Apple Music jika tersedia</span>
+              </label>
+            </section>
+
+            <!-- Track Info -->
+            <section class="group">
+              <div class="group-head">
+                <h2>Metadata Lagu</h2>
+              </div>
+              <label class="field" for="input-title">
+                <span>Judul Lagu</span>
+                <input id="input-title" type="text" value="" placeholder="Contoh: Basket Case" />
+              </label>
+              <div class="field-grid">
+                <label class="field" for="input-artist">
+                  <span>Artist</span>
+                  <input id="input-artist" type="text" value="" placeholder="Contoh: Green Day" />
+                </label>
+                <label class="field" for="input-album">
+                  <span>Album</span>
+                  <input id="input-album" type="text" value="" placeholder="Contoh: Dookie" />
+                </label>
+              </div>
+            </section>
+
+            <!-- Lyrics Provider -->
+            <section class="group">
+              <div class="group-head">
+                <h2>Sumber Lirik</h2>
+              </div>
+              <div class="inline-action">
+                <label class="sr-only" for="select-lyric-source">Pilih provider lirik</label>
+                <select id="select-lyric-source">
+                  <option value="auto" selected>Otomatis (Apple / LyricsPlus / MXM)</option>
+                  <option value="apple">Apple Music</option>
+                  <option value="lyricsplus">LyricsPlus</option>
+                  <option value="musixmatch">Musixmatch</option>
+                  <option value="spotify">Spotify</option>
+                  <option value="lrclib">LRCLIB</option>
+                </select>
+                <button id="btn-fetch-lyrics" type="button" class="btn-action">Cari</button>
+              </div>
+              <p id="lyric-status" class="status-note" role="status">Belum ada lirik dimuat.</p>
+            </section>
+
+            <!-- Audio & Local Files -->
+            <section id="panel-media" class="group">
+              <div class="group-head">
+                <h2>Media Lokal</h2>
+              </div>
+
+              <div class="upload-row">
+                <div class="upload-info">
+                  <span class="upload-title">Audio Lagu</span>
+                  <span id="audio-status" class="status-note">Belum ada audio. Unggah file atau ambil dari YouTube Music.</span>
+                </div>
+                <label class="btn-file" for="input-audio">
+                  <span>Pilih Audio</span>
+                  <input id="input-audio" type="file" accept="audio/*" />
+                </label>
+              </div>
+
+              <div id="manual-only-fields" class="manual-stack hidden">
+                <div class="upload-row">
+                  <div class="upload-info">
+                    <span class="upload-title">Cover Artwork</span>
+                    <span id="cover-status" class="status-note">Belum ada gambar cover.</span>
+                  </div>
+                  <label class="btn-file" for="input-cover">
+                    <span>Pilih Gambar</span>
+                    <input id="input-cover" type="file" accept="image/*" />
+                  </label>
+                </div>
+
+                <label class="field" for="select-local-lyric">
+                  <span>Lirik Lokal (NewSync/local lyric)</span>
+                  <select id="select-local-lyric">
+                    <option value="">Pilih file .ttml atau .lrc lokal...</option>
+                  </select>
+                </label>
+
+                <div class="upload-row">
+                  <div class="upload-info">
+                    <span class="upload-title">File Lirik (.ttml / .lrc)</span>
+                    <span id="lyric-file-status" class="status-note">Atau unggah file lirik dari komputer.</span>
+                  </div>
+                  <label class="btn-file" for="input-lyric">
+                    <span>Unggah Lirik</span>
+                    <input id="input-lyric" type="file" accept=".ttml,.lrc,.xml,.txt" />
+                  </label>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- TAB 2: TAMPILAN -->
+          <div id="pane-style" class="tab-pane hidden" role="tabpanel" aria-labelledby="itab-style">
+            <section class="group">
+              <div class="group-head">
+                <h2>Sinkronisasi & Tipografi</h2>
+              </div>
+
+              <!-- Lyric Offset -->
+              <div class="dial-card">
+                <div class="dial-top">
+                  <label for="input-offset">Offset Lirik</label>
+                  <output id="offset-display" class="mono-val" for="input-offset">0 ms</output>
+                </div>
+                <input id="input-offset" class="range-input" type="range" min="-2000" max="2000" step="50" value="0" />
+                <div class="dial-actions">
+                  <button id="btn-offset-minus" type="button" class="btn-step">-100 ms</button>
+                  <button id="btn-offset-reset" type="button" class="btn-step">Reset 0</button>
+                  <button id="btn-offset-plus" type="button" class="btn-step">+100 ms</button>
+                </div>
+                <p class="status-note">Nilai positif memajukan lirik, nilai negatif memperlambat lirik.</p>
+              </div>
+
+              <!-- Lyric Font Size -->
+              <div class="dial-card">
+                <div class="dial-top">
+                  <label for="input-fontsize">Ukuran Font Lirik</label>
+                  <output id="fontsize-display" class="mono-val" for="input-fontsize">56 px</output>
+                </div>
+                <input id="input-fontsize" class="range-input" type="range" min="24" max="84" step="2" value="56" />
+                <div class="dial-actions">
+                  <button id="btn-font-minus" type="button" class="btn-step">-2 px</button>
+                  <button id="btn-font-reset" type="button" class="btn-step">Default 56</button>
+                  <button id="btn-font-plus" type="button" class="btn-step">+2 px</button>
+                </div>
+              </div>
+            </section>
+
+            <!-- Credits -->
+            <section class="group">
+              <div class="group-head group-head-split">
+                <h2>Credits Akhir Lirik</h2>
+                <button id="btn-add-credit" type="button" class="btn-step">+ Tambah</button>
+              </div>
+              <p class="status-note">Tampil di samping logo Made with NewSync. Antar credit dipisah koma.</p>
+              <div id="credits-list" class="credits-list"></div>
+            </section>
+          </div>
+
+          <!-- TAB 3: EKSPOR -->
+          <div id="pane-export" class="tab-pane hidden" role="tabpanel" aria-labelledby="itab-export">
+            <section class="group">
+              <div class="group-head">
+                <h2>Pengaturan Video Output</h2>
+              </div>
+
+              <div class="field-grid">
+                <label class="field" for="select-fps">
+                  <span>Frame Rate</span>
+                  <select id="select-fps">
+                    <option value="60" selected>60 fps</option>
+                    <option value="30">30 fps</option>
+                  </select>
+                </label>
+                <label class="field" for="select-crf">
+                  <span>Kualitas (CRF)</span>
+                  <select id="select-crf">
+                    <option value="14">Ultra (14)</option>
+                    <option value="16" selected>Tinggi (16)</option>
+                    <option value="20">Seimbang (20)</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="field-grid">
+                <label class="field" for="input-start">
+                  <span>Mulai (detik)</span>
+                  <input id="input-start" type="number" min="0" step="0.5" value="0" />
+                </label>
+                <label class="field" for="input-duration">
+                  <span>Durasi (detik)</span>
+                  <input id="input-duration" type="number" min="1" step="0.5" value="15" />
+                </label>
+              </div>
+
+              <div class="quick-range">
+                <button id="btn-preset-5s" type="button" class="btn-step">Tes 5 Detik</button>
+                <button id="btn-preset-15s" type="button" class="btn-step">Klip 15 Detik</button>
+                <button id="btn-preset-full" type="button" class="btn-step">Durasi Penuh</button>
+              </div>
+            </section>
+
+            <section class="group">
+              <div class="group-head">
+                <h2>Ringkasan Render</h2>
+              </div>
+              <dl class="summary-list">
+                <div class="summary-item">
+                  <dt>Resolusi</dt>
+                  <dd class="mono-val">1920 x 1080</dd>
+                </div>
+                <div class="summary-item">
+                  <dt>Background</dt>
+                  <dd>Dynamic iPad Blur</dd>
+                </div>
+                <div class="summary-item">
+                  <dt>Estimasi Frame</dt>
+                  <dd id="summary-frames" class="mono-val">900 frame</dd>
+                </div>
+              </dl>
+            </section>
+          </div>
+        </div>
+
+        <!-- Pinned Render Dock -->
+        <div class="render-dock">
+          <div class="render-actions">
+            <button id="btn-render" type="button" class="btn-render">Render Video MP4</button>
+            <button id="btn-cancel-render" type="button" class="btn-cancel hidden">Batal</button>
+          </div>
+
+          <div id="render-progress-wrap" class="progress-wrap hidden" role="status" aria-live="polite">
+            <div class="progress-track">
+              <div id="render-progress-fill" class="progress-fill"></div>
+            </div>
+            <p id="render-status-text" class="progress-text">Menyiapkan proses render...</p>
+          </div>
+
+          <a id="btn-download" class="btn-download hidden" href="#download" download>Unduh Hasil MP4</a>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <audio id="audio-player" preload="metadata"></audio>
+  <script src="/studio.js" defer></script>
+</body>
+</html>

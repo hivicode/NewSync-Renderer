@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, initial-scale=1.0" />
+  <title>NewSync Stage (1920x1080)</title>
+  <link rel="icon" type="image/png" href="/newsync-icon.png" />
+  <link rel="stylesheet" href="/newsync/modules/lyrics/lyrics.css" />
+  <link rel="stylesheet" href="/stage.css" />
+</head>
+<body>
+  <!-- Exact Figma 1920x1080 Frame (node-id: 1:3) -->
+  <div id="stage-frame" class="stage-frame">
+    <!-- 1:4 dynamicbg -->
+    <div id="dynamicbg" class="dynamicbg"></div>
+
+    <!-- 1:15 Song Info Group -->
+    <div class="song-info-group">
+      <!-- 1:8 Cover Art (488x488, radius 17px, left 245px, top calc(50% - 37px)) -->
+      <div class="cover-art-wrap">
+        <img id="cover-art" class="cover-art" alt="Cover Art" />
+        <video id="cover-video" class="cover-video" muted loop playsinline crossorigin="anonymous"></video>
+      </div>
+
+      <!-- 1:9 Judul lagu (marquee if > 488px) -->
+      <div id="title-marquee" class="marquee-box song-title-box">
+        <p id="song-title" class="song-title">Judul lagu</p>
+      </div>
+
+      <!-- 1:14 nama artist — nama album (marquee if > 488px) -->
+      <div id="meta-marquee" class="marquee-box song-meta-box">
+        <div id="song-meta" class="song-meta">
+          <span id="song-artist">nama artist</span>
+          <span class="meta-dash">—</span>
+          <span id="song-album">nama album</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1:16 container liriknya (left 960px, top 0, width 776px, height 1080px) -->
+    <div id="lyrics-slot" class="lyrics-slot"></div>
+  </div>
+
+  <!-- NewSync global settings & i18n stub before loading engine scripts -->
+  <script>
+    const _i18nMap = {
+      writtenBy: 'Written by:',
+      source: 'Source: ',
+      lyricsProvidedBy: 'Lyrics provided by: '
+    };
+    window.t = function (key) { return _i18nMap[key] || key || ''; };
+    window.__IS_RENDER_MODE = new URLSearchParams(window.location.search).get('mode') === 'render';
+    if (window.__IS_RENDER_MODE) {
+      const _origRAF = window.requestAnimationFrame.bind(window);
+      window.__origRAF = _origRAF;
+      window.requestAnimationFrame = function (cb) {
+        // Prevent dynamicBkg.js from running its own free-running rAF loop during deterministic render
+        if (cb && cb.name === 'animateWebGLBackground') {
+          return 0;
+        }
+        return _origRAF(cb);
+      };
+    }
+    window.currentSettings = {
+      isEnabled: true,
+      dynamicPlayer: true,
+      dynamicBgStyle: 'ipad',
+      lightweight: false,
+      blurInactive: true,
+      useSongPaletteFullscreen: false,
+      useSongPaletteAllModes: false,
+      overridePaletteColor: '',
+      largerTextMode: 'lyrics',
+      translationEnabled: false,
+      romanizationEnabled: false,
+      wordByWord: true,
+      hideOffscreen: false,
+      appleMusicStyle: true
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+  <script src="/newsync/modules/lyrics/dynamicBkg.js"></script>
+  <script src="/newsync/modules/lyrics/lyricsRenderer.js"></script>
+  <script type="module" src="/stage.js"></script>
+</body>
+</html>
