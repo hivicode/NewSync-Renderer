@@ -147,16 +147,60 @@
               <div class="inline-action">
                 <label class="sr-only" for="select-lyric-source">Pilih provider lirik</label>
                 <select id="select-lyric-source">
-                  <option value="auto" selected>Otomatis (Apple / LyricsPlus / MXM)</option>
-                  <option value="apple">Apple Music</option>
-                  <option value="lyricsplus">LyricsPlus</option>
-                  <option value="musixmatch">Musixmatch</option>
-                  <option value="spotify">Spotify</option>
+                  <option value="auto" selected>Otomatis (Semua Sumber NewSync)</option>
+                  <option value="apple">Apple Music (KPoe)</option>
+                  <option value="lyricsplus">LyricsPlus (KPoe)</option>
+                  <option value="musixmatch">Musixmatch (KPoe)</option>
+                  <option value="musixmatch-word">Musixmatch Word (KPoe)</option>
+                  <option value="spotify">Spotify (KPoe)</option>
+                  <option value="unison">Unison (BetterLyrics)</option>
+                  <option value="lrcred">lrc.red (TTML Word-Synced)</option>
                   <option value="lrclib">LRCLIB</option>
+                  <option value="kugou">KuGou (Legato)</option>
                 </select>
                 <button id="btn-fetch-lyrics" type="button" class="btn-action">Cari</button>
               </div>
               <p id="lyric-status" class="status-note" role="status">Belum ada lirik dimuat.</p>
+            </section>
+
+            <!-- Translation & Romanization (NewSync) -->
+            <section class="group">
+              <div class="group-head">
+                <h2>Terjemahan &amp; Romanisasi</h2>
+              </div>
+              <label class="toggle-line" for="chk-translate">
+                <input id="chk-translate" type="checkbox" />
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span>Aktifkan Terjemahan (Translate)</span>
+              </label>
+              <label class="toggle-line" for="chk-romanize">
+                <input id="chk-romanize" type="checkbox" />
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span>Aktifkan Romanisasi (Romanization)</span>
+              </label>
+              <div class="field-grid">
+                <label class="field" for="select-translate-lang">
+                  <span>Bahasa Target</span>
+                  <select id="select-translate-lang">
+                    <option value="id" selected>Indonesia (id)</option>
+                    <option value="en">English (en)</option>
+                    <option value="ja">日本語 (ja)</option>
+                    <option value="ko">한국어 (ko)</option>
+                    <option value="zh-CN">中文 (zh-CN)</option>
+                    <option value="es">Español (es)</option>
+                    <option value="fr">Français (fr)</option>
+                    <option value="ar">العربية (ar)</option>
+                  </select>
+                </label>
+                <label class="field" for="select-translate-provider">
+                  <span>Provider</span>
+                  <select id="select-translate-provider">
+                    <option value="google" selected>Google (NewSync)</option>
+                    <option value="unison">Unison (BetterLyrics)</option>
+                  </select>
+                </label>
+              </div>
+              <p id="translate-status" class="status-note" role="status">Nonaktif. Aktifkan untuk menampilkan terjemahan atau romanisasi.</p>
             </section>
 
             <!-- Audio & Local Files -->

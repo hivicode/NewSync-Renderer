@@ -31,7 +31,10 @@ function ensureDynamicBg() {
   }
 }
 
-function parseLyricsInput(lyricsText, format = 'auto', kpoeData = null) {
+function parseLyricsInput(lyricsText, format = 'auto', kpoeData = null, unisonData = null, songInfo = {}) {
+  if (unisonData) {
+    return DataParser.parseUnisonFormat(unisonData, songInfo);
+  }
   if (kpoeData) {
     return DataParser.parseKPoeFormat(kpoeData);
   }
@@ -40,10 +43,15 @@ function parseLyricsInput(lyricsText, format = 'auto', kpoeData = null) {
   const isTtml = format === 'ttml' || (format === 'auto' && (trimmed.startsWith('<?xml') || trimmed.includes('<tt')));
   if (isTtml) {
     const parsed = parseAppleTTML(trimmed);
-    return convertToStandardJson(parsed);
+    return DataParser.parseKPoeFormat(parsed);
   }
-  const parsed = parseSyncedLyrics(trimmed);
-  return convertToStandardJson(parsed);
+  const normalizedLrc = trimmed.replace(/^\[(\d):/gm, '[0$1:');
+  const parsed = parseSyncedLyrics(normalizedLrc);
+  const kpoeConverted = DataParser.parseKPoeFormat(parsed);
+  if (kpoeConverted && kpoeConverted.data && kpoeConverted.data.length > 0) {
+    return kpoeConverted;
+  }
+  return DataParser.parseLRCLibFormat({ syncedLyrics: normalizedLrc });
 }
 
 function initRenderer() {
@@ -130,6 +138,10 @@ async function applyStageConfig(cfg) {
     lyricsText = '',
     lyricsFormat = 'auto',
     kpoeData = null,
+    unisonData = null,
+    displayMode = 'none',
+    translatedLines = null,
+    romanizedLines = null,
     lyricOffsetMs: offset = 0,
     lyricFontSize = 56,
     credits = [{ name: 'Bintang Fathir', imageUrl: 'https://github.com/hivicode.png?size=64' }],
@@ -180,14 +192,38 @@ async function applyStageConfig(cfg) {
 
   // Parse and display lyrics
   const r = initRenderer();
-  const parsedLyrics = parseLyricsInput(lyricsText, lyricsFormat, kpoeData);
   const songInfo = { title, artist, album, duration: 0 };
+  const parsedLyrics = parseLyricsInput(lyricsText, lyricsFormat, kpoeData, unisonData, songInfo);
 
   if (parsedLyrics && parsedLyrics.data && parsedLyrics.data.length > 0) {
+    // Notify Studio of parsed lyric lines so it can translate/romanize them
+    if (!isRenderMode) {
+      window.parent?.postMessage({
+        type: 'STAGE_LYRIC_LINES',
+        lines: parsedLyrics.data.map((l) => l.text || '')
+      }, '*');
+    }
+
+    // Apply external translation & romanization onto parsed lines
+    if (Array.isArray(translatedLines) && translatedLines.length > 0) {
+      parsedLyrics.data.forEach((line, idx) => {
+        if (!line.translatedText && translatedLines[idx]) {
+          line.translatedText = translatedLines[idx];
+        }
+      });
+    }
+    if (Array.isArray(romanizedLines) && romanizedLines.length > 0) {
+      parsedLyrics.data.forEach((line, idx) => {
+        if (!line.romanizedText && romanizedLines[idx] && romanizedLines[idx] !== line.text) {
+          line.romanizedText = romanizedLines[idx];
+        }
+      });
+    }
+
     r.displayLyrics(
       parsedLyrics,
       songInfo,
-      'none',
+      displayMode || 'none',
       window.currentSettings,
       null,
       null,

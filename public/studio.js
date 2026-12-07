@@ -11,7 +11,16 @@ const state = {
   audioFilename: '',
   lyricsText: '',
   lyricsFormat: 'auto',
+  videoId: '',
   kpoeData: null,
+  unisonData: null,
+  parsedLines: [],
+  enableTranslate: false,
+  enableRomanize: false,
+  translateLang: 'id',
+  translateProvider: 'google',
+  translatedLines: null,
+  romanizedLines: null,
   lyricOffsetMs: 0,
   lyricFontSize: 56,
   credits: [
@@ -50,6 +59,11 @@ const els = {
   lyricSource: document.getElementById('select-lyric-source'),
   btnFetchLyrics: document.getElementById('btn-fetch-lyrics'),
   lyricStatus: document.getElementById('lyric-status'),
+  chkTranslate: document.getElementById('chk-translate'),
+  chkRomanize: document.getElementById('chk-romanize'),
+  translateLang: document.getElementById('select-translate-lang'),
+  translateProvider: document.getElementById('select-translate-provider'),
+  translateStatus: document.getElementById('translate-status'),
   lyricFileStatus: document.getElementById('lyric-file-status'),
   offsetDisplay: document.getElementById('offset-display'),
   offsetInput: document.getElementById('input-offset'),
@@ -251,6 +265,13 @@ els.btnPresetFull.addEventListener('click', () => {
   updateFrameSummary();
 });
 
+function getDisplayMode() {
+  if (state.enableTranslate && state.enableRomanize) return 'both';
+  if (state.enableTranslate) return 'translate';
+  if (state.enableRomanize) return 'romanize';
+  return 'none';
+}
+
 function syncConfigToStage() {
   if (!state.stageReady) return;
   els.iframe.contentWindow.postMessage({
@@ -264,6 +285,10 @@ function syncConfigToStage() {
       lyricsText: state.lyricsText,
       lyricsFormat: state.lyricsFormat,
       kpoeData: state.kpoeData,
+      unisonData: state.unisonData,
+      displayMode: getDisplayMode(),
+      translatedLines: state.enableTranslate ? state.translatedLines : null,
+      romanizedLines: state.enableRomanize ? state.romanizedLines : null,
       lyricOffsetMs: state.lyricOffsetMs,
       lyricFontSize: state.lyricFontSize,
       credits: state.credits,
@@ -271,6 +296,103 @@ function syncConfigToStage() {
     }
   }, '*');
 }
+
+let lastProcessedLinesKey = '';
+async function refreshTranslationAndRomanization(force = false) {
+  const mode = getDisplayMode();
+  if (mode === 'none') {
+    setStatus(els.translateStatus, 'Nonaktif. Aktifkan untuk menampilkan terjemahan atau romanisasi.', '');
+    syncConfigToStage();
+    return;
+  }
+  if (!state.parsedLines || state.parsedLines.length === 0) {
+    setStatus(els.translateStatus, 'Menunggu lirik dimuat...', '');
+    return;
+  }
+
+  const linesKey = `${state.parsedLines.join('\n')}::${state.translateLang}::${state.translateProvider}`;
+  if (force || linesKey !== lastProcessedLinesKey) {
+    state.translatedLines = null;
+    state.romanizedLines = null;
+    lastProcessedLinesKey = linesKey;
+  }
+
+  const tasks = [];
+  if (state.enableTranslate && !state.translatedLines) {
+    setStatus(els.translateStatus, `Menerjemahkan ke (${state.translateLang}) via ${state.translateProvider}...`, 'loading');
+    tasks.push(
+      fetch('/api/lyrics/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lines: state.parsedLines,
+          targetLang: state.translateLang,
+          provider: state.translateProvider,
+          videoId: state.videoId
+        })
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.ok) {
+            state.translatedLines = d.translatedLines;
+            if (d.romanizedLines && !state.romanizedLines) {
+              state.romanizedLines = d.romanizedLines;
+            }
+          }
+        })
+    );
+  }
+
+  if (state.enableRomanize && !state.romanizedLines) {
+    setStatus(els.translateStatus, `Membuat romanisasi via ${state.translateProvider}...`, 'loading');
+    tasks.push(
+      fetch('/api/lyrics/romanize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lines: state.parsedLines,
+          provider: state.translateProvider,
+          videoId: state.videoId
+        })
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.ok && !state.romanizedLines) {
+            state.romanizedLines = d.romanizedLines;
+          }
+        })
+    );
+  }
+
+  try {
+    if (tasks.length > 0) await Promise.all(tasks);
+    const activeLabels = [];
+    if (state.enableTranslate) activeLabels.push(`Terjemahan (${state.translateLang})`);
+    if (state.enableRomanize) activeLabels.push('Romanisasi');
+    setStatus(els.translateStatus, `${activeLabels.join(' & ')} aktif.`, 'success');
+    syncConfigToStage();
+  } catch (err) {
+    setStatus(els.translateStatus, `Gagal memproses terjemahan/romanisasi: ${err.message}`, 'error');
+  }
+}
+
+els.chkTranslate?.addEventListener('change', () => {
+  state.enableTranslate = els.chkTranslate.checked;
+  refreshTranslationAndRomanization();
+});
+els.chkRomanize?.addEventListener('change', () => {
+  state.enableRomanize = els.chkRomanize.checked;
+  refreshTranslationAndRomanization();
+});
+els.translateLang?.addEventListener('change', () => {
+  state.translateLang = els.translateLang.value;
+  state.translatedLines = null;
+  if (state.enableTranslate) refreshTranslationAndRomanization(true);
+});
+els.translateProvider?.addEventListener('change', () => {
+  state.translateProvider = els.translateProvider.value;
+  if (state.enableTranslate || state.enableRomanize) refreshTranslationAndRomanization(true);
+});
 
 function syncTimeToStage(sec) {
   const clamped = Math.max(0, Math.min(state.duration, Number(sec) || 0));
@@ -429,6 +551,17 @@ window.addEventListener('message', (event) => {
   } else if (msg.type === 'STAGE_SEEK') {
     if (state.audioUrl) els.audio.currentTime = msg.time;
     syncTimeToStage(msg.time);
+  } else if (msg.type === 'STAGE_LYRIC_LINES' && Array.isArray(msg.lines)) {
+    const newKey = msg.lines.join('\n');
+    const oldKey = (state.parsedLines || []).join('\n');
+    if (newKey !== oldKey) {
+      state.parsedLines = msg.lines;
+      state.translatedLines = null;
+      state.romanizedLines = null;
+      if (state.enableTranslate || state.enableRomanize) {
+        refreshTranslationAndRomanization(true);
+      }
+    }
   }
 });
 
@@ -464,6 +597,7 @@ async function fetchLyricsFromSource() {
         artist: state.artist,
         album: state.album,
         duration: state.duration,
+        videoId: state.videoId,
         source: els.lyricSource.value
       })
     });
@@ -471,10 +605,17 @@ async function fetchLyricsFromSource() {
     if (data.found) {
       if (data.format === 'kpoe') {
         state.kpoeData = data.kpoeData;
+        state.unisonData = null;
         state.lyricsText = '';
         state.lyricsFormat = 'kpoe';
+      } else if (data.format === 'unison') {
+        state.kpoeData = null;
+        state.unisonData = data.unisonData;
+        state.lyricsText = '';
+        state.lyricsFormat = 'unison';
       } else {
         state.kpoeData = null;
+        state.unisonData = null;
         state.lyricsText = data.lyricsText;
         state.lyricsFormat = data.format || 'lrc';
       }
@@ -511,6 +652,7 @@ async function fetchFromYouTubeMusic() {
     const data = await resp.json();
     if (!resp.ok) throw new Error(data.error || 'Gagal mengambil metadata lagu.');
 
+    state.videoId = data.videoId || '';
     state.title = data.title;
     state.artist = data.artist;
     state.album = data.album;
@@ -812,6 +954,10 @@ els.btnRender.addEventListener('click', async () => {
         lyricsText: state.lyricsText,
         lyricsFormat: state.lyricsFormat,
         kpoeData: state.kpoeData,
+        unisonData: state.unisonData,
+        displayMode: getDisplayMode(),
+        translatedLines: state.enableTranslate ? state.translatedLines : null,
+        romanizedLines: state.enableRomanize ? state.romanizedLines : null,
         lyricOffsetMs: state.lyricOffsetMs,
         lyricFontSize: state.lyricFontSize,
         credits: state.credits,
