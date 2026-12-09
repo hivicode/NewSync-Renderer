@@ -281,7 +281,7 @@ function syncConfigToStage() {
       artist: state.artist || 'nama artist',
       album: state.album || 'nama album',
       coverUrl: state.coverUrl,
-      animatedArtUrl: state.animatedArtUrl,
+      animatedArtUrl: els.chkAnimatedArt?.checked ? state.animatedArtUrl : '',
       lyricsText: state.lyricsText,
       lyricsFormat: state.lyricsFormat,
       kpoeData: state.kpoeData,
@@ -792,6 +792,36 @@ els.audio.addEventListener('loadedmetadata', () => {
     els.timeTotal.textContent = formatTime(state.duration);
     els.duration.value = Math.ceil(state.duration);
     updateFrameSummary();
+  }
+});
+
+els.chkAnimatedArt?.addEventListener('change', () => {
+  if (!els.chkAnimatedArt.checked) {
+    syncConfigToStage();
+    return;
+  }
+  if (state.animatedArtUrl) {
+    syncConfigToStage();
+    return;
+  }
+  if (state.title) {
+    fetch('/api/artwork/animated', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: state.title,
+        artist: state.artist,
+        album: state.album
+      })
+    })
+      .then((r) => r.json())
+      .then((art) => {
+        if (art.found && art.videoUrl) {
+          state.animatedArtUrl = art.videoUrl;
+          syncConfigToStage();
+        }
+      })
+      .catch(() => {});
   }
 });
 

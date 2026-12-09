@@ -49,6 +49,9 @@
       lyricsProvidedBy: 'Lyrics provided by: '
     };
     window.t = function (key) { return _i18nMap[key] || key || ''; };
+    window.isValidLyricsSource = function (source) {
+      return typeof source === 'string' && source.trim().length > 0 && source.trim().toLowerCase() !== 'unknown';
+    };
     window.__IS_RENDER_MODE = new URLSearchParams(window.location.search).get('mode') === 'render';
     if (window.__IS_RENDER_MODE) {
       const _origRAF = window.requestAnimationFrame.bind(window);
