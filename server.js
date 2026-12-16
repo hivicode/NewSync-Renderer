@@ -13,6 +13,7 @@ const PORT = process.env.PORT || 3456;
 
 const ROOT_DIR = __dirname;
 const NEWSYNC_SRC_DIR = path.resolve(ROOT_DIR, '../NewSync/src');
+const SING_DIR = path.resolve(ROOT_DIR, '../sing');
 const LOCAL_LYRICS_DIR = path.resolve(ROOT_DIR, '../NewSync/local lyric');
 const UPLOADS_DIR = path.join(ROOT_DIR, 'uploads');
 const OUTPUT_DIR = path.join(ROOT_DIR, 'output');
@@ -23,6 +24,7 @@ fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 app.use(express.json({ limit: '20mb' }));
 app.use(express.static(path.join(ROOT_DIR, 'public')));
 app.use('/newsync', express.static(NEWSYNC_SRC_DIR));
+app.use('/sing', express.static(SING_DIR));
 app.use('/uploads', express.static(UPLOADS_DIR));
 app.use('/output', express.static(OUTPUT_DIR));
 

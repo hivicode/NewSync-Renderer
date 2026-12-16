@@ -1060,3 +1060,348 @@ els.btnRender.addEventListener('click', async () => {
     els.btnRender.disabled = false;
   }
 });
+
+// ============================================================================
+// SING TAB — AI VOCAL REMOVER & VOCAL EXTRACTOR (Powered by Sing MDX-Net)
+// ============================================================================
+(() => {
+  const stabLyrics = document.getElementById('stab-lyrics');
+  const stabSing = document.getElementById('stab-sing');
+  const panelLyrics = document.getElementById('panel-lyrics-mode');
+  const panelSing = document.getElementById('panel-sing-mode');
+
+  if (!stabLyrics || !stabSing || !panelLyrics || !panelSing) return;
+
+  const setSideTab = (mode) => {
+    const isSing = mode === 'sing';
+    stabLyrics.classList.toggle('active', !isSing);
+    stabLyrics.setAttribute('aria-selected', String(!isSing));
+    stabSing.classList.toggle('active', isSing);
+    stabSing.setAttribute('aria-selected', String(isSing));
+    panelLyrics.classList.toggle('hidden', isSing);
+    panelSing.classList.toggle('hidden', !isSing);
+  };
+
+  stabLyrics.addEventListener('click', () => setSideTab('lyrics'));
+  stabSing.addEventListener('click', () => setSideTab('sing'));
+
+  const singEls = {
+    ytUrl: document.getElementById('sing-yt-url'),
+    btnFetchYt: document.getElementById('btn-sing-fetch-yt'),
+    btnUseCurrent: document.getElementById('btn-sing-use-current'),
+    fileInput: document.getElementById('sing-audio-file'),
+    sourceStatus: document.getElementById('sing-source-status'),
+    backendBadge: document.getElementById('sing-backend-badge'),
+    modelSelect: document.getElementById('sing-model-select'),
+    overlapSelect: document.getElementById('sing-overlap-select'),
+    btnProcess: document.getElementById('btn-sing-process'),
+    btnCancel: document.getElementById('btn-sing-cancel'),
+    progressWrap: document.getElementById('sing-progress-wrap'),
+    progressFill: document.getElementById('sing-progress-fill'),
+    statusText: document.getElementById('sing-status-text'),
+    resultBox: document.getElementById('sing-result-box'),
+    trackLabel: document.getElementById('sing-track-label'),
+    previewAudio: document.getElementById('sing-preview-audio'),
+    dlInst: document.getElementById('btn-sing-dl-inst'),
+    dlVocal: document.getElementById('btn-sing-dl-vocal'),
+    stemBtns: Array.from(document.querySelectorAll('.sing-stem-btn'))
+  };
+
+  const singState = {
+    title: '',
+    audioUrl: '',
+    localBlobUrl: '',
+    instUrl: '',
+    vocalUrl: '',
+    activeStem: 'inst',
+    worker: null,
+    jobId: 0,
+    processing: false
+  };
+
+  const setSingStatus = (el, text, tone = '') => {
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'status-note' + (tone ? ` ${tone}` : '');
+  };
+
+  const sanitizeFilename = (name) => (name || 'sing-audio')
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, '')
+    .trim()
+    .slice(0, 80) || 'sing-audio';
+
+  const revokeUrl = (url) => {
+    if (url && url.startsWith('blob:')) {
+      try { URL.revokeObjectURL(url); } catch (_) {}
+    }
+  };
+
+  // Encode stereo Float32Array to standard 16-bit PCM WAV Blob
+  function encodeWavBlob(left, right, sampleRate) {
+    const numSamples = left.length;
+    const buffer = new ArrayBuffer(44 + numSamples * 4);
+    const view = new DataView(buffer);
+    const writeStr = (offset, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples * 4, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, 2, true); // Stereo
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 4, true);
+    view.setUint16(32, 4, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, numSamples * 4, true);
+
+    let offset = 44;
+    for (let i = 0; i < numSamples; i++) {
+      let l = Math.max(-1, Math.min(1, left[i]));
+      let r = Math.max(-1, Math.min(1, right[i]));
+      view.setInt16(offset, l < 0 ? l * 0x8000 : l * 0x7FFF, true);
+      view.setInt16(offset + 2, r < 0 ? r * 0x8000 : r * 0x7FFF, true);
+      offset += 4;
+    }
+    return new Blob([buffer], { type: 'audio/wav' });
+  }
+
+  // Decode audio URL to 44.1kHz Stereo Float32Arrays (required by MDX-Net)
+  async function decodeTo44100Stereo(audioUrl) {
+    const res = await fetch(audioUrl);
+    if (!res.ok) throw new Error(`Gagal mengunduh audio (${res.status})`);
+    const arrayBuf = await res.arrayBuffer();
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    let decoded;
+    try {
+      decoded = await ctx.decodeAudioData(arrayBuf);
+    } finally {
+      ctx.close().catch(() => {});
+    }
+
+    const targetRate = 44100;
+    if (decoded.sampleRate === targetRate && decoded.numberOfChannels >= 2) {
+      return {
+        sampleRate: targetRate,
+        left: new Float32Array(decoded.getChannelData(0)),
+        right: new Float32Array(decoded.getChannelData(1))
+      };
+    }
+
+    const targetLen = Math.ceil(decoded.duration * targetRate);
+    const offline = new OfflineAudioContext(2, targetLen, targetRate);
+    const src = offline.createBufferSource();
+    src.buffer = decoded;
+    src.connect(offline.destination);
+    src.start(0);
+    const rendered = await offline.startRendering();
+    return {
+      sampleRate: targetRate,
+      left: new Float32Array(rendered.getChannelData(0)),
+      right: new Float32Array(rendered.getChannelData(1))
+    };
+  }
+
+  function updateStemPreview(stem) {
+    singState.activeStem = stem;
+    singEls.stemBtns.forEach((b) => b.classList.toggle('active', b.dataset.stem === stem));
+    const targetUrl = stem === 'inst'
+      ? singState.instUrl
+      : (stem === 'vocal' ? singState.vocalUrl : singState.audioUrl);
+    if (!targetUrl || !singEls.previewAudio) return;
+
+    const prevTime = singEls.previewAudio.currentTime || 0;
+    const wasPlaying = !singEls.previewAudio.paused;
+    singEls.previewAudio.src = targetUrl;
+    singEls.previewAudio.addEventListener('loadedmetadata', () => {
+      if (Number.isFinite(prevTime) && prevTime > 0 && prevTime < singEls.previewAudio.duration) {
+        singEls.previewAudio.currentTime = prevTime;
+      }
+      if (wasPlaying) singEls.previewAudio.play().catch(() => {});
+    }, { once: true });
+  }
+
+  singEls.stemBtns.forEach((btn) => {
+    btn.addEventListener('click', () => updateStemPreview(btn.dataset.stem));
+  });
+
+  // 1. Fetch YouTube / YouTube Music Audio
+  singEls.btnFetchYt?.addEventListener('click', async () => {
+    const url = singEls.ytUrl.value.trim();
+    if (!url) {
+      setSingStatus(singEls.sourceStatus, 'Masukkan link YouTube / YouTube Music terlebih dahulu.', 'error');
+      return;
+    }
+    singEls.btnFetchYt.disabled = true;
+    setSingStatus(singEls.sourceStatus, 'Mengambil info dan audio YouTube...', 'loading');
+    try {
+      const infoRes = await fetch('/api/ytmusic/info', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url })
+      });
+      const info = await infoRes.json();
+      if (!infoRes.ok) throw new Error(info.error || 'Gagal mengambil info YouTube');
+
+      setSingStatus(singEls.sourceStatus, `Mengunduh audio: ${info.title}...`, 'loading');
+      const audioRes = await fetch('/api/ytmusic/audio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url })
+      });
+      const audioData = await audioRes.json();
+      if (!audioRes.ok) throw new Error(audioData.error || 'Gagal mengunduh audio YouTube');
+
+      revokeUrl(singState.localBlobUrl);
+      singState.localBlobUrl = '';
+      singState.title = info.artist ? `${info.artist} - ${info.title}` : (info.title || 'sing-track');
+      singState.audioUrl = audioData.audioUrl || audioData.url;
+      setSingStatus(singEls.sourceStatus, `Audio siap diproses: ${singState.title}`, 'success');
+    } catch (err) {
+      setSingStatus(singEls.sourceStatus, err.message || 'Gagal memuat audio YouTube.', 'error');
+    } finally {
+      singEls.btnFetchYt.disabled = false;
+    }
+  });
+
+  // 2. Reuse audio already loaded in Lirik tab
+  singEls.btnUseCurrent?.addEventListener('click', () => {
+    if (typeof state === 'undefined' || !state.audioUrl) {
+      setSingStatus(singEls.sourceStatus, 'Belum ada audio yang dimuat di tab Lirik.', 'error');
+      return;
+    }
+    revokeUrl(singState.localBlobUrl);
+    singState.localBlobUrl = '';
+    singState.audioUrl = state.audioUrl;
+    singState.title = state.artist ? `${state.artist} - ${state.title}` : (state.title || 'sing-track');
+    setSingStatus(singEls.sourceStatus, `Menggunakan audio dari tab Lirik: ${singState.title}`, 'success');
+  });
+
+  // 3. Upload local audio file
+  singEls.fileInput?.addEventListener('change', () => {
+    const file = singEls.fileInput.files?.[0];
+    if (!file) return;
+    revokeUrl(singState.localBlobUrl);
+    singState.localBlobUrl = URL.createObjectURL(file);
+    singState.audioUrl = singState.localBlobUrl;
+    singState.title = file.name.replace(/\.[^.]+$/, '');
+    setSingStatus(singEls.sourceStatus, `File audio siap: ${file.name}`, 'success');
+  });
+
+  // 4. Separate Vocals & Instrumental using Sing MDX-Net Web Worker
+  singEls.btnProcess?.addEventListener('click', async () => {
+    if (singState.processing) return;
+    if (!singState.audioUrl) {
+      setSingStatus(singEls.sourceStatus, 'Muat audio dulu (link YouTube, tab Lirik, atau unggah file).', 'error');
+      return;
+    }
+
+    singState.processing = true;
+    const jobId = ++singState.jobId;
+    singEls.btnProcess.disabled = true;
+    singEls.btnCancel.classList.remove('hidden');
+    singEls.progressWrap.classList.remove('hidden');
+    singEls.progressFill.style.width = '4%';
+    singEls.statusText.textContent = 'Mendekode & resampling audio ke 44.1kHz stereo...';
+    singEls.resultBox.classList.add('hidden');
+
+    try {
+      const { left, right, sampleRate } = await decodeTo44100Stereo(singState.audioUrl);
+      if (!singState.processing || singState.jobId !== jobId) return;
+
+      if (!singState.worker) {
+        singState.worker = new Worker('/sing-worker.js', { type: 'module' });
+      }
+
+      const worker = singState.worker;
+      worker.onmessage = (e) => {
+        const m = e.data;
+        if (!m || (m.jobId && m.jobId !== jobId)) return;
+
+        if (m.type === 'status') {
+          singEls.statusText.textContent = m.message;
+        } else if (m.type === 'backend') {
+          singEls.backendBadge.textContent = m.backend === 'webgpu' ? 'WebGPU' : 'WASM';
+          singEls.statusText.textContent = `Memisahkan vokal (${m.backend.toUpperCase()})...`;
+        } else if (m.type === 'progress') {
+          singEls.progressFill.style.width = `${m.percent}%`;
+          singEls.statusText.textContent = `Memproses chunk ${m.done}/${m.total} (${m.percent}%) — ${m.backend.toUpperCase()}`;
+        } else if (m.type === 'done') {
+          singEls.progressFill.style.width = '100%';
+          singEls.statusText.textContent = 'Selesai! Mengemas file WAV Instrumental & Vocal Only...';
+
+          const instL = new Float32Array(m.instL);
+          const instR = new Float32Array(m.instR);
+          const vocL = new Float32Array(m.vocL);
+          const vocR = new Float32Array(m.vocR);
+
+          revokeUrl(singState.instUrl);
+          revokeUrl(singState.vocalUrl);
+
+          const instBlob = encodeWavBlob(instL, instR, m.sampleRate || 44100);
+          const vocBlob = encodeWavBlob(vocL, vocR, m.sampleRate || 44100);
+          singState.instUrl = URL.createObjectURL(instBlob);
+          singState.vocalUrl = URL.createObjectURL(vocBlob);
+
+          const baseName = sanitizeFilename(singState.title);
+          singEls.dlInst.href = singState.instUrl;
+          singEls.dlInst.download = `${baseName} (Instrumental).wav`;
+          singEls.dlVocal.href = singState.vocalUrl;
+          singEls.dlVocal.download = `${baseName} (Vocal Only).wav`;
+          singEls.trackLabel.textContent = singState.title;
+
+          singEls.resultBox.classList.remove('hidden');
+          updateStemPreview('inst');
+
+          singState.processing = false;
+          singEls.btnProcess.disabled = false;
+          singEls.btnCancel.classList.add('hidden');
+          singEls.statusText.textContent = `Selesai dipisahkan (${m.backend.toUpperCase()}). Siap diputar & diunduh!`;
+        } else if (m.type === 'cancelled') {
+          singState.processing = false;
+          singEls.btnProcess.disabled = false;
+          singEls.btnCancel.classList.add('hidden');
+          singEls.statusText.textContent = 'Proses dibatalkan.';
+        } else if (m.type === 'error') {
+          singState.processing = false;
+          singEls.btnProcess.disabled = false;
+          singEls.btnCancel.classList.add('hidden');
+          singEls.statusText.textContent = `Error: ${m.message}`;
+        }
+      };
+
+      worker.postMessage(
+        {
+          type: 'separate',
+          jobId,
+          modelId: singEls.modelSelect.value || 'inst_hq_5',
+          overlap: Number(singEls.overlapSelect.value) || 0.25,
+          sampleRate,
+          mixL: left.buffer,
+          mixR: right.buffer
+        },
+        [left.buffer, right.buffer]
+      );
+    } catch (err) {
+      singState.processing = false;
+      singEls.btnProcess.disabled = false;
+      singEls.btnCancel.classList.add('hidden');
+      singEls.statusText.textContent = `Gagal: ${err.message || err}`;
+    }
+  });
+
+  singEls.btnCancel?.addEventListener('click', () => {
+    if (!singState.processing) return;
+    singState.worker?.postMessage({ type: 'cancel', jobId: singState.jobId });
+    singState.processing = false;
+    singEls.btnProcess.disabled = false;
+    singEls.btnCancel.classList.add('hidden');
+    singEls.statusText.textContent = 'Membatalkan proses...';
+  });
+})();

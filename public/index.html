@@ -91,6 +91,13 @@
 
       <!-- Right Precision Inspector Rail -->
       <aside id="inspector-rail" class="inspector-rail" aria-label="Pengaturan studio">
+        <!-- Top-level Studio Mode Switcher: Lirik vs Sing -->
+        <div class="studio-side-tabs" role="tablist" aria-label="Fitur Studio">
+          <button id="stab-lyrics" type="button" class="stab active" role="tab" aria-selected="true" aria-controls="panel-lyrics-mode">Lirik</button>
+          <button id="stab-sing" type="button" class="stab" role="tab" aria-selected="false" aria-controls="panel-sing-mode">Sing (Vocal Remover)</button>
+        </div>
+
+        <div id="panel-lyrics-mode" class="studio-side-pane">
         <div class="inspector-tabs" role="tablist" aria-label="Kategori pengaturan">
           <button id="itab-source" type="button" class="itab active" role="tab" aria-selected="true" aria-controls="pane-source">Sumber</button>
           <button id="itab-style" type="button" class="itab" role="tab" aria-selected="false" aria-controls="pane-style">Tampilan</button>
@@ -381,6 +388,81 @@
           </div>
 
           <a id="btn-download" class="btn-download hidden" href="#download" download>Unduh Hasil MP4</a>
+        </div>
+        </div>
+
+        <!-- SING MODE PANE -->
+        <div id="panel-sing-mode" class="studio-side-pane hidden" role="tabpanel" aria-labelledby="stab-sing">
+          <div class="inspector-body">
+            <section class="group group-highlight">
+              <div class="group-head">
+                <h2>Tautan YouTube / YouTube Music</h2>
+              </div>
+              <div class="inline-action">
+                <label class="sr-only" for="sing-yt-url">Link YouTube</label>
+                <input id="sing-yt-url" type="text" placeholder="https://music.youtube.com/watch?v=..." autocomplete="off" />
+                <button id="btn-sing-fetch-yt" type="button" class="btn-action">Ambil</button>
+              </div>
+              <p id="sing-source-status" class="status-note" role="status">Tempel tautan YouTube, unggah file audio, atau pakai audio yang sudah dimuat di tab Lirik.</p>
+              <div class="sing-quick-row">
+                <button id="btn-sing-use-current" type="button" class="btn-step">Pakai Audio dari Tab Lirik</button>
+                <label class="btn-file" for="sing-audio-file">
+                  <span>Unggah Audio</span>
+                  <input id="sing-audio-file" type="file" accept="audio/*" />
+                </label>
+              </div>
+            </section>
+
+            <section class="group">
+              <div class="group-head">
+                <h2>Model AI Pemisah Vokal</h2>
+                <span id="sing-backend-badge" class="mono-val">MDX-Net</span>
+              </div>
+              <div class="field-grid">
+                <label class="field" for="sing-model-select">
+                  <span>Model</span>
+                  <select id="sing-model-select">
+                    <option value="inst_hq_5" selected>UVR MDX-Net Inst HQ 5 (2025)</option>
+                    <option value="inst_hq_3">UVR MDX-Net Inst HQ 3</option>
+                  </select>
+                </label>
+                <label class="field" for="sing-overlap-select">
+                  <span>Kualitas</span>
+                  <select id="sing-overlap-select">
+                    <option value="0.25" selected>Cepat (Overlap 0.25)</option>
+                    <option value="0.5">Tinggi (Overlap 0.50)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="render-actions" style="margin-top: 12px;">
+                <button id="btn-sing-process" type="button" class="btn-render">Pisahkan Vokal &amp; Instrumental</button>
+                <button id="btn-sing-cancel" type="button" class="btn-cancel hidden">Batal</button>
+              </div>
+              <div id="sing-progress-wrap" class="progress-wrap hidden" role="status" aria-live="polite">
+                <div class="progress-track">
+                  <div id="sing-progress-fill" class="progress-fill"></div>
+                </div>
+                <p id="sing-status-text" class="progress-text">Menyiapkan model AI...</p>
+              </div>
+            </section>
+
+            <section id="sing-result-box" class="group hidden">
+              <div class="group-head">
+                <h2>Hasil Pemisahan</h2>
+                <span id="sing-track-label" class="status-note"></span>
+              </div>
+              <div class="sing-stem-switch" role="tablist" aria-label="Pilih stem preview">
+                <button type="button" class="sing-stem-btn active" data-stem="inst">Instrumental (No Vocal)</button>
+                <button type="button" class="sing-stem-btn" data-stem="vocal">Vocal Only</button>
+                <button type="button" class="sing-stem-btn" data-stem="orig">Original</button>
+              </div>
+              <audio id="sing-preview-audio" class="sing-audio-player" controls preload="metadata"></audio>
+              <div class="sing-download-grid">
+                <a id="btn-sing-dl-inst" class="btn-download" href="#inst" download>Unduh Instrumental (.wav)</a>
+                <a id="btn-sing-dl-vocal" class="btn-download btn-download-alt" href="#vocal" download>Unduh Vocal Only (.wav)</a>
+              </div>
+            </section>
+          </div>
         </div>
       </aside>
     </div>
